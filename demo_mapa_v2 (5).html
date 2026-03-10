@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Demo — Mapa CU UACJ v2</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap');
+
+  :root {
+    --bg:      #0d1117;
+    --panel:   #161b22;
+    --border:  #30363d;
+    --accent:  #58a6ff;
+    --green:   #3fb950;
+    --yellow:  #d29922;
+    --red:     #f85149;
+    --purple:  #bc8cff;
+    --text:    #c9d1d9;
+    --muted:   #8b949e;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    overflow: hidden;
+  }
+
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  header .logo { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: var(--accent); }
+  header .subtitle { font-size: 12px; color: var(--muted); }
+  header .badge {
+    margin-left: auto;
+    background: #0d2a4a; border: 1px solid var(--accent);
+    color: var(--accent); font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px; padding: 3px 8px; border-radius: 4px;
+  }
+
+  .layout { display: grid; grid-template-columns: 300px 1fr; overflow: hidden; position: relative; }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+    transition: transform .3s ease;
+    z-index: 500;
+  }
+
+  /* ── MOBILE: botón toggle panel ── */
+  .panel-toggle {
+    display: none;
+    position: absolute;
+    bottom: 80px; left: 50%; transform: translateX(-50%);
+    z-index: 600;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 10px 20px;
+    color: var(--accent);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(0,0,0,.5);
+    white-space: nowrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  /* ── MOBILE: botón geo flotante ── */
+  .geo-fab {
+    display: none;
+    position: absolute;
+    bottom: 80px; right: 16px;
+    z-index: 600;
+    background: rgba(63,185,80,.15);
+    border: 1px solid var(--green);
+    border-radius: 50%;
+    width: 48px; height: 48px;
+    color: var(--green);
+    font-size: 22px;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(0,0,0,.5);
+    align-items: center; justify-content: center;
+  }
+
+  /* ── MOBILE: barra de búsqueda flotante ── */
+  .search-fab {
+    display: none;
+    position: absolute;
+    top: 12px; left: 12px; right: 12px;
+    z-index: 600;
+  }
+  .search-fab input {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    padding: 12px 40px 12px 14px;
+    outline: none;
+    box-shadow: 0 4px 20px rgba(0,0,0,.5);
+    transition: border-color .15s;
+  }
+  .search-fab input:focus { border-color: var(--accent); }
+  .search-fab .search-icon { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  .search-fab .search-clear { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; display: none; }
+  .search-fab .search-results {
+    display: none; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 8px;
+    margin-top: 6px; overflow: hidden; max-height: 240px; overflow-y: auto;
+    box-shadow: 0 4px 20px rgba(0,0,0,.5);
+  }
+  .search-fab .search-results.show { display: block; }
+
+  /* ── MOBILE: panel inferior tipo sheet ── */
+  @media (max-width: 768px) {
+    header .subtitle { display: none; }
+    header .badge { display: none; }
+
+    .layout { grid-template-columns: 1fr; }
+
+    .sidebar {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 60vh;
+      border-right: none;
+      border-top: 1px solid var(--border);
+      border-radius: 16px 16px 0 0;
+      transform: translateY(100%);
+    }
+    .sidebar.open { transform: translateY(0); }
+
+    /* Handle / agarradera arriba del panel */
+    .sidebar::before {
+      content: '';
+      display: block;
+      width: 40px; height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin: 10px auto 6px;
+      flex-shrink: 0;
+    }
+
+    #map { height: 100%; }
+
+    .panel-toggle { display: flex; }
+    .geo-fab      { display: flex; }
+    .search-fab   { display: block; }
+    .search-box   { display: none; }
+
+    /* cerrar panel al hacer swipe/tap en el mapa */
+    .info-panel { max-height: 180px; overflow-y: auto; }
+  }
+
+  .search-box {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .search-box label {
+    font-size: 10px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .08em;
+    display: block; margin-bottom: 6px;
+  }
+  .search-wrapper {
+    position: relative;
+  }
+  .search-wrapper input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    padding: 8px 34px 8px 10px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .search-wrapper input:focus { border-color: var(--accent); }
+  .search-wrapper input::placeholder { color: var(--muted); }
+  .search-icon {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    color: var(--muted); pointer-events: none; font-size: 14px;
+  }
+  .search-clear {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    color: var(--muted); cursor: pointer; font-size: 16px; display: none;
+    background: none; border: none; color: var(--muted);
+  }
+  .search-clear:hover { color: var(--text); }
+
+  /* Resultados del buscador */
+  .search-results {
+    display: none;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-top: 6px;
+    overflow: hidden;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .search-results.show { display: block; }
+  .search-result-item {
+    padding: 8px 10px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--border);
+    transition: background .1s;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .search-result-item:last-child { border-bottom: none; }
+  .search-result-item:hover { background: rgba(88,166,255,.08); }
+  .search-result-item .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .search-result-item .res-name { font-size: 12px; color: var(--text); font-weight: 600; }
+  .search-result-item .res-sub  { font-size: 10px; color: var(--muted); }
+  .no-results { padding: 10px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  /* Botón geolocalización */
+  .geo-btn {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 8px;
+    background: rgba(63,185,80,.1);
+    border: 1px solid rgba(63,185,80,.3);
+    border-radius: 6px;
+    padding: 8px 12px;
+    cursor: pointer;
+    width: 100%;
+    color: var(--green);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 12px; font-weight: 600;
+    transition: all .15s;
+  }
+  .geo-btn:hover { background: rgba(63,185,80,.18); border-color: var(--green); }
+  .geo-btn.locating { animation: pulse 1s infinite; }
+  .geo-btn .geo-icon { font-size: 16px; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* Filtros */
+  .filter-section { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .filter-section label {
+    font-size: 10px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .08em;
+    display: block; margin-bottom: 6px;
+  }
+  .filters { display: flex; flex-wrap: wrap; gap: 5px; }
+  .filter-btn {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+    padding: 3px 9px; border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent; color: var(--muted);
+    cursor: pointer; transition: all .15s;
+  }
+  .filter-btn:hover, .filter-btn.active { border-color: currentColor; color: white; }
+  .f-all     { --fc: var(--accent);  }
+  .f-aula    { --fc: var(--green);   }
+  .f-lab     { --fc: var(--purple);  }
+  .f-admin   { --fc: var(--yellow);  }
+  .f-servicio{ --fc: var(--red);     }
+  .f-deporte { --fc: #ff7b54;        }
+  .filter-btn.active, .filter-btn:hover { color: var(--fc); border-color: var(--fc); }
+
+  /* Lista de espacios */
+  .space-list { overflow-y: auto; flex: 1; padding: 4px 0; }
+  .space-list::-webkit-scrollbar { width: 4px; }
+  .space-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .space-item {
+    padding: 9px 14px; cursor: pointer;
+    border-left: 3px solid transparent; transition: all .15s;
+  }
+  .space-item:hover { background: rgba(88,166,255,.06); border-left-color: var(--accent); }
+  .space-item.selected { background: rgba(88,166,255,.1); border-left-color: var(--accent); }
+  .space-item .name { font-size: 13px; font-weight: 600; color: #e6edf3; margin-bottom: 2px; }
+  .space-item .meta { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Info panel */
+  .info-panel {
+    border-top: 1px solid var(--border); padding: 12px 14px;
+    background: #0d1117; font-size: 12px; display: none;
+  }
+  .info-panel.visible { display: block; }
+  .info-panel .ip-title { font-weight: 600; font-size: 14px; color: #e6edf3; margin-bottom: 8px; }
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .info-row { display: flex; flex-direction: column; }
+  .info-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .info-value { font-size: 12px; color: var(--text); font-family: 'IBM Plex Mono', monospace; }
+  .coords-row {
+    margin-top: 7px; padding: 5px 8px;
+    background: #0d2a4a; border: 1px solid #1f4060; border-radius: 4px;
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--accent);
+  }
+
+  /* ── MAPA ── */
+  #map { width: 100%; height: 100%; }
+
+  /* Popup */
+  .leaflet-popup-content-wrapper {
+    background: var(--panel) !important; border: 1px solid var(--border) !important;
+    border-radius: 6px !important; box-shadow: 0 8px 32px rgba(0,0,0,.5) !important;
+  }
+  .leaflet-popup-tip { background: var(--panel) !important; }
+  .leaflet-popup-content { color: var(--text) !important; font-family: 'IBM Plex Sans', sans-serif !important; margin: 0 !important; }
+
+  .popup-inner { padding: 12px 14px; min-width: 200px; }
+  .popup-id { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--accent); margin-bottom: 3px; }
+  .popup-name { font-size: 14px; font-weight: 600; color: #e6edf3; margin-bottom: 7px; }
+  .popup-tag {
+    display: inline-block; font-size: 10px; padding: 2px 7px;
+    border-radius: 3px; margin-right: 4px; margin-bottom: 5px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .popup-row { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .popup-row strong { color: var(--text); }
+  .popup-coords {
+    margin-top: 7px; padding: 5px 8px;
+    background: rgba(88,166,255,.08); border-radius: 3px;
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--accent);
+  }
+
+  /* Marcador "Estás aquí" */
+  .you-here-icon {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--green); border: 3px solid white;
+    box-shadow: 0 0 0 3px rgba(63,185,80,.4), 0 0 16px rgba(63,185,80,.6);
+    animation: youhere 1.5s ease-in-out infinite;
+  }
+  @keyframes youhere {
+    0%,100% { box-shadow: 0 0 0 3px rgba(63,185,80,.4), 0 0 16px rgba(63,185,80,.6); }
+    50%      { box-shadow: 0 0 0 6px rgba(63,185,80,.2), 0 0 24px rgba(63,185,80,.4); }
+  }
+
+  /* Switcher de estilos */
+  .style-switcher {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .style-switcher label {
+    font-size: 10px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .08em;
+    display: block; margin-bottom: 6px;
+  }
+  .style-btns { display: flex; gap: 6px; }
+  .style-btn {
+    flex: 1;
+    padding: 6px 4px;
+    border-radius: 6px;
+    border: 2px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 11px; font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+    text-align: center;
+  }
+  .style-btn:hover { border-color: var(--accent); color: var(--text); }
+  .style-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(88,166,255,.1); }
+  .style-btn .style-icon { font-size: 18px; display: block; margin-bottom: 2px; }
+
+  /* Toast notificaciones */
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--border);
+    color: var(--text); font-size: 12px;
+    padding: 8px 16px; border-radius: 6px;
+    pointer-events: none; opacity: 0;
+    transition: opacity .25s; z-index: 9999;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .toast.show { opacity: 1; }
+  .toast.success { border-color: var(--green); color: var(--green); }
+  .toast.error   { border-color: var(--red);   color: var(--red);   }
+
+  /* Contador de resultados */
+  .result-count {
+    font-size: 10px; color: var(--muted);
+    padding: 4px 14px 2px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">🗺 MAPA CU — UACJ</div>
+    <div class="subtitle">Demo · Búsqueda + Geolocalización</div>
+  </div>
+  <div class="badge">DEMO v0.2</div>
+</header>
+
+<div class="layout">
+
+  <!-- BUSCADOR FLOTANTE MÓVIL -->
+  <div class="search-fab" id="searchFab">
+    <input type="text" id="searchInputMob" placeholder="Buscar espacio..." autocomplete="off"/>
+    <span class="search-icon" id="searchIconMob">⌕</span>
+    <button class="search-clear" id="searchClearMob" onclick="clearSearchMob()">✕</button>
+    <div class="search-results" id="searchResultsMob"></div>
+  </div>
+
+  <!-- GEO FLOTANTE MÓVIL -->
+  <button class="geo-fab" id="geoFab" onclick="locateMe()" title="¿Dónde estoy?">📍</button>
+
+  <!-- TOGGLE PANEL MÓVIL -->
+  <button class="panel-toggle" id="panelToggle" onclick="togglePanel()">
+    ☰ &nbsp;Ver espacios
+  </button>
+
+  <!-- SIDEBAR -->
+  <div class="sidebar" id="sidebar">
+
+    <!-- BUSCADOR -->
+    <div class="search-box">
+      <label>🔍 Buscar espacio</label>
+      <div class="search-wrapper">
+        <input type="text" id="searchInput" placeholder="Ej: cafetería, lab redes..." autocomplete="off"/>
+        <span class="search-icon" id="searchIcon">⌕</span>
+        <button class="search-clear" id="searchClear" onclick="clearSearch()">✕</button>
+      </div>
+      <div class="search-results" id="searchResults"></div>
+
+      <!-- BOTÓN GEOLOCALIZACIÓN -->
+      <button class="geo-btn" id="geoBtn" onclick="locateMe()">
+        <span class="geo-icon">📍</span>
+        <span id="geoBtnText">¿Dónde estoy?</span>
+      </button>
+    </div>
+
+    <!-- SWITCHER DE MAPA -->
+    <div class="style-switcher">
+      <label>🗺 Estilo del mapa</label>
+      <div class="style-btns">
+        <button class="style-btn" id="btn-dark" onclick="setStyle('dark')">
+          <span class="style-icon">🌑</span>Oscuro
+        </button>
+        <button class="style-btn active" id="btn-satellite" onclick="setStyle('satellite')">
+          <span class="style-icon">🛰</span>Satélite
+        </button>
+        <button class="style-btn" id="btn-streets" onclick="setStyle('streets')">
+          <span class="style-icon">🗺</span>Calles
+        </button>
+      </div>
+    </div>
+
+    <!-- FILTROS -->
+    <div class="filter-section">
+      <label>Filtrar por tipo</label>
+      <div class="filters">
+        <button class="filter-btn f-all active"    onclick="filter('all',   this)">Todos</button>
+        <button class="filter-btn f-aula"          onclick="filter('Aula',  this)">Aulas</button>
+        <button class="filter-btn f-lab"           onclick="filter('Laboratorio', this)">Labs</button>
+        <button class="filter-btn f-admin"         onclick="filter('Admin', this)">Admin</button>
+        <button class="filter-btn f-servicio"      onclick="filter('Servicio', this)">Servicios</button>
+        <button class="filter-btn f-deporte"       onclick="filter('Deporte', this)">Deporte</button>
+      </div>
+    </div>
+
+    <div class="result-count" id="resultCount"></div>
+
+    <!-- LISTA -->
+    <div class="space-list" id="spaceList"></div>
+
+    <!-- INFO PANEL -->
+    <div class="info-panel" id="infoPanel">
+      <div class="ip-title" id="ip-name"></div>
+      <div class="info-grid">
+        <div class="info-row"><span class="info-label">Edificio</span><span class="info-value" id="ip-edif"></span></div>
+        <div class="info-row"><span class="info-label">Capacidad</span><span class="info-value" id="ip-cap"></span></div>
+        <div class="info-row"><span class="info-label">Horario L–V</span><span class="info-value" id="ip-hora"></span></div>
+        <div class="info-row"><span class="info-label">Acceso</span><span class="info-value" id="ip-acc"></span></div>
+      </div>
+      <div class="coords-row"><span style="color:var(--muted)">lat: </span><span id="ip-lat"></span>  <span style="color:var(--muted)"> lng: </span><span id="ip-lng"></span></div>
+    </div>
+  </div>
+
+  <!-- MAPA -->
+  <div id="map"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── DATOS ────────────────────────────────────────────────────────────────────
+const ESPACIOS = [
+  { id:"A-PB-01", nombre:"Aula 101",               edificio:"A",        piso:"PB", tipo:"Aula",        uso:"Clases teóricas",        cap:40,  acceso:"Estudiantes", horario:"07:00–21:00", lat:31.72338, lng:-106.45170 },
+  { id:"A-PB-02", nombre:"Aula 102",               edificio:"A",        piso:"PB", tipo:"Aula",        uso:"Clases teóricas",        cap:40,  acceso:"Estudiantes", horario:"07:00–21:00", lat:31.72335, lng:-106.45160 },
+  { id:"A-1-01",  nombre:"Lab. Redes",             edificio:"A",        piso:"1",  tipo:"Laboratorio", uso:"Prácticas de redes",     cap:25,  acceso:"Estudiantes", horario:"07:00–20:00", lat:31.72348, lng:-106.45168 },
+  { id:"A-1-02",  nombre:"Lab. Sistemas",          edificio:"A",        piso:"1",  tipo:"Laboratorio", uso:"Prácticas de sistemas",  cap:30,  acceso:"Estudiantes", horario:"07:00–20:00", lat:31.72350, lng:-106.45158 },
+  { id:"A-2-01",  nombre:"Sala de Profesores",     edificio:"A",        piso:"2",  tipo:"Admin",       uso:"Trabajo docente",        cap:15,  acceso:"Docentes",    horario:"07:00–18:00", lat:31.72355, lng:-106.45165 },
+  { id:"B-PB-01", nombre:"Cafetería",              edificio:"B",        piso:"PB", tipo:"Servicio",    uso:"Servicio de alimentos",  cap:80,  acceso:"Público",     horario:"07:30–18:00", lat:31.72310, lng:-106.45100 },
+  { id:"B-PB-02", nombre:"Caja / Pagos",           edificio:"B",        piso:"PB", tipo:"Admin",       uso:"Trámites y pagos",       cap:5,   acceso:"Público",     horario:"08:00–15:00", lat:31.72305, lng:-106.45095 },
+  { id:"B-1-01",  nombre:"Aula 201",               edificio:"B",        piso:"1",  tipo:"Aula",        uso:"Clases teóricas",        cap:45,  acceso:"Estudiantes", horario:"07:00–21:00", lat:31.72318, lng:-106.45098 },
+  { id:"B-1-02",  nombre:"Aula 202",               edificio:"B",        piso:"1",  tipo:"Aula",        uso:"Clases teóricas",        cap:45,  acceso:"Estudiantes", horario:"07:00–21:00", lat:31.72315, lng:-106.45088 },
+  { id:"C-PB-01", nombre:"Biblioteca",             edificio:"C",        piso:"PB", tipo:"Servicio",    uso:"Consulta y lectura",     cap:120, acceso:"Público",     horario:"07:00–21:00", lat:31.72290, lng:-106.45140 },
+  { id:"C-1-01",  nombre:"Sala de Cómputo",        edificio:"C",        piso:"1",  tipo:"Laboratorio", uso:"Autoacceso / Tareas",    cap:50,  acceso:"Estudiantes", horario:"07:00–21:00", lat:31.72300, lng:-106.45135 },
+  { id:"C-1-02",  nombre:"Auditorio",              edificio:"C",        piso:"1",  tipo:"Servicio",    uso:"Eventos y conferencias", cap:200, acceso:"Público",     horario:"Variable",    lat:31.72295, lng:-106.45125 },
+  { id:"D-PB-01", nombre:"Administración Escolar", edificio:"D",        piso:"PB", tipo:"Admin",       uso:"Trámites escolares",     cap:10,  acceso:"Público",     horario:"08:00–15:00", lat:31.72270, lng:-106.45080 },
+  { id:"D-1-01",  nombre:"Cubículos Docentes",     edificio:"D",        piso:"1",  tipo:"Admin",       uso:"Atención a alumnos",     cap:20,  acceso:"Docentes",    horario:"07:00–18:00", lat:31.72278, lng:-106.45075 },
+  { id:"D-2-01",  nombre:"Aula Magna",             edificio:"D",        piso:"2",  tipo:"Aula",        uso:"Clases y eventos",       cap:100, acceso:"Estudiantes", horario:"07:00–21:00", lat:31.72280, lng:-106.45068 },
+  { id:"GIM-PB-01",nombre:"Cancha Principal",      edificio:"Gimnasio", piso:"PB", tipo:"Deporte",     uso:"Actividades deportivas", cap:200, acceso:"Estudiantes", horario:"07:00–21:00", lat:31.72250, lng:-106.45115 },
+  { id:"GIM-PB-02",nombre:"Vestidor / Casilleros", edificio:"Gimnasio", piso:"PB", tipo:"Servicio",    uso:"Cambio de ropa",         cap:20,  acceso:"Estudiantes", horario:"07:00–21:00", lat:31.72245, lng:-106.45108 },
+];
+
+const COLORS = {
+  "Aula":"#3fb950", "Laboratorio":"#bc8cff",
+  "Admin":"#d29922", "Servicio":"#f85149", "Deporte":"#ff7b54"
+};
+const getColor = t => COLORS[t] || "#58a6ff";
+
+// ─── MAPA ─────────────────────────────────────────────────────────────────────
+const map = L.map('map', { zoomControl: true, maxZoom: 22 }).setView([31.7230, -106.4511], 17);
+
+const TILES = {
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap © CartoDB',
+    maxZoom: 22, maxNativeZoom: 20
+  }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: '© Esri, Maxar, Earthstar Geographics',
+    maxZoom: 22, maxNativeZoom: 18
+  }),
+  streets: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 22, maxNativeZoom: 19
+  }),
+};
+
+let currentTile = 'satellite';
+TILES.satellite.addTo(map);
+
+function setStyle(style) {
+  map.removeLayer(TILES[currentTile]);
+  TILES[style].addTo(map);
+  currentTile = style;
+  document.querySelectorAll('.style-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn-' + style).classList.add('active');
+}
+
+// ─── MARCADORES ───────────────────────────────────────────────────────────────
+function svgIcon(color) {
+  return L.divIcon({
+    html: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36">
+      <path d="M14 0C6.27 0 0 6.27 0 14c0 9.33 14 22 14 22S28 23.33 28 14C28 6.27 21.73 0 14 0z" fill="${color}" stroke="#0d1117" stroke-width="1.5"/>
+      <circle cx="14" cy="14" r="6" fill="#0d1117" opacity="0.6"/>
+      <circle cx="14" cy="14" r="3.5" fill="${color}"/>
+    </svg>`,
+    iconSize:[28,36], iconAnchor:[14,36], popupAnchor:[0,-36], className:''
+  });
+}
+
+let markers = {};
+let selectedId = null;
+let currentFilter = 'all';
+let youHereMarker = null;
+
+function buildPopup(e) {
+  const c = getColor(e.tipo);
+  return `<div class="popup-inner">
+    <div class="popup-id">${e.id}</div>
+    <div class="popup-name">${e.nombre}</div>
+    <span class="popup-tag" style="background:${c}22;color:${c};border:1px solid ${c}44">${e.tipo}</span>
+    <span class="popup-tag" style="background:#58a6ff22;color:#58a6ff;border:1px solid #58a6ff44">Edif. ${e.edificio}</span>
+    <div class="popup-row">🎓 <strong>${e.uso}</strong></div>
+    <div class="popup-row">👥 Capacidad: <strong>${e.cap} personas</strong></div>
+    <div class="popup-row">🕐 Horario L–V: <strong>${e.horario}</strong></div>
+    <div class="popup-row">🔒 Acceso: <strong>${e.acceso}</strong></div>
+    <div class="popup-coords">lat: ${e.lat.toFixed(6)}  lng: ${e.lng.toFixed(6)}</div>
+  </div>`;
+}
+
+ESPACIOS.forEach(e => {
+  const marker = L.marker([e.lat, e.lng], { icon: svgIcon(getColor(e.tipo)) })
+    .addTo(map).bindPopup(buildPopup(e), { maxWidth: 260 });
+  marker.on('click', () => selectSpace(e.id));
+  markers[e.id] = { marker, data: e };
+});
+
+// ─── SELECCIONAR ESPACIO ──────────────────────────────────────────────────────
+function selectSpace(id) {
+  selectedId = id;
+  const { marker, data } = markers[id];
+
+  document.querySelectorAll('.space-item').forEach(el => el.classList.remove('selected'));
+  const el = document.getElementById('item-' + id);
+  if (el) { el.classList.add('selected'); el.scrollIntoView({ block: 'nearest' }); }
+
+  // ✨ ZOOM al espacio seleccionado
+  map.flyTo([data.lat, data.lng], 19, { animate: true, duration: 0.8 });
+  setTimeout(() => marker.openPopup(), 800);
+
+  // Info panel
+  document.getElementById('infoPanel').classList.add('visible');
+  document.getElementById('ip-name').textContent = data.nombre;
+  document.getElementById('ip-edif').textContent = `Edificio ${data.edificio}`;
+  document.getElementById('ip-cap').textContent  = `${data.cap} personas`;
+  document.getElementById('ip-hora').textContent = data.horario;
+  document.getElementById('ip-acc').textContent  = data.acceso;
+  document.getElementById('ip-lat').textContent  = data.lat.toFixed(6);
+  document.getElementById('ip-lng').textContent  = data.lng.toFixed(6);
+}
+
+// ─── BUSCADOR ─────────────────────────────────────────────────────────────────
+const searchInput   = document.getElementById('searchInput');
+const searchResults = document.getElementById('searchResults');
+const searchClear   = document.getElementById('searchClear');
+const searchIcon    = document.getElementById('searchIcon');
+
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.trim().toLowerCase();
+  searchClear.style.display = q ? 'block' : 'none';
+  searchIcon.style.display  = q ? 'none'  : 'block';
+
+  if (!q) { searchResults.classList.remove('show'); return; }
+
+  const matches = ESPACIOS.filter(e =>
+    e.nombre.toLowerCase().includes(q) ||
+    e.tipo.toLowerCase().includes(q)   ||
+    e.uso.toLowerCase().includes(q)    ||
+    e.id.toLowerCase().includes(q)     ||
+    e.edificio.toLowerCase().includes(q)
+  );
+
+  if (matches.length === 0) {
+    searchResults.innerHTML = `<div class="no-results">Sin resultados para "${searchInput.value}"</div>`;
+  } else {
+    searchResults.innerHTML = matches.map(e => `
+      <div class="search-result-item" onclick="pickResult('${e.id}')">
+        <span class="dot" style="background:${getColor(e.tipo)}"></span>
+        <div>
+          <div class="res-name">${e.nombre}</div>
+          <div class="res-sub">${e.tipo} · Edif. ${e.edificio} Piso ${e.piso}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+  searchResults.classList.add('show');
+});
+
+function pickResult(id) {
+  // ✨ Zoom al resultado del buscador
+  searchResults.classList.remove('show');
+  searchInput.value = markers[id].data.nombre;
+  searchClear.style.display = 'block';
+  searchIcon.style.display  = 'none';
+  selectSpace(id);
+  renderList(getFiltered());
+}
+
+function clearSearch() {
+  searchInput.value = '';
+  searchResults.classList.remove('show');
+  searchClear.style.display = 'none';
+  searchIcon.style.display  = 'block';
+  renderList(getFiltered());
+}
+
+// Cerrar resultados al hacer click fuera
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-box')) searchResults.classList.remove('show');
+});
+
+// ─── GEOLOCALIZACIÓN ──────────────────────────────────────────────────────────
+function locateMe() {
+  if (!navigator.geolocation) {
+    showToast('Tu navegador no soporta geolocalización', 'error'); return;
+  }
+
+  const btn  = document.getElementById('geoBtn');
+  const text = document.getElementById('geoBtnText');
+  btn.classList.add('locating');
+  text.textContent = 'Buscando ubicación...';
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude: lat, longitude: lng } = pos.coords;
+
+      // Quitar marcador anterior si existe
+      if (youHereMarker) map.removeLayer(youHereMarker);
+
+      // ✨ Marcador animado "Estás aquí"
+      youHereMarker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          html: '<div class="you-here-icon"></div>',
+          iconSize: [20, 20], iconAnchor: [10, 10], className: ''
+        })
+      }).addTo(map).bindPopup(`
+        <div class="popup-inner">
+          <div class="popup-name">📍 Estás aquí</div>
+          <div class="popup-row">Lat: <strong>${lat.toFixed(6)}</strong></div>
+          <div class="popup-row">Lng: <strong>${lng.toFixed(6)}</strong></div>
+          <div class="popup-row" style="margin-top:5px;color:#3fb950">Precisión: ±${Math.round(pos.coords.accuracy)}m</div>
+        </div>
+      `);
+
+      // ✨ Zoom a la ubicación
+      map.flyTo([lat, lng], 18, { animate: true, duration: 1 });
+      setTimeout(() => youHereMarker.openPopup(), 1000);
+
+      btn.classList.remove('locating');
+      text.textContent = '📍 Ubicación encontrada';
+      setTimeout(() => { text.textContent = '¿Dónde estoy?'; }, 3000);
+      showToast('✅ Ubicación encontrada', 'success');
+    },
+    (err) => {
+      btn.classList.remove('locating');
+      text.textContent = '¿Dónde estoy?';
+      const msg = err.code === 1 ? 'Permiso de ubicación denegado'
+                : err.code === 2 ? 'No se pudo obtener la posición'
+                : 'Tiempo de espera agotado';
+      showToast('❌ ' + msg, 'error');
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+// ─── FILTROS ──────────────────────────────────────────────────────────────────
+function getFiltered() {
+  return currentFilter === 'all'
+    ? ESPACIOS
+    : ESPACIOS.filter(e => e.tipo === currentFilter);
+}
+
+function filter(tipo, btn) {
+  currentFilter = tipo;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+
+  const filtered = getFiltered();
+  ESPACIOS.forEach(e => {
+    const visible = tipo === 'all' || e.tipo === tipo;
+    visible ? markers[e.id].marker.addTo(map) : markers[e.id].marker.remove();
+  });
+  renderList(filtered);
+}
+
+// ─── LISTA ────────────────────────────────────────────────────────────────────
+function renderList(data) {
+  const list  = document.getElementById('spaceList');
+  const count = document.getElementById('resultCount');
+  list.innerHTML  = '';
+  count.textContent = `${data.length} espacio${data.length !== 1 ? 's' : ''}`;
+
+  data.forEach(e => {
+    const item = document.createElement('div');
+    item.className = 'space-item' + (e.id === selectedId ? ' selected' : '');
+    item.id = 'item-' + e.id;
+    item.innerHTML = `
+      <div class="name">${e.nombre}</div>
+      <div class="meta">
+        <span class="dot" style="background:${getColor(e.tipo)}"></span>
+        <span>${e.tipo}</span>·<span>Edif. ${e.edificio} – P${e.piso}</span>
+      </div>
+    `;
+    item.onclick = () => selectSpace(e.id);
+    list.appendChild(item);
+  });
+}
+
+// ─── TOAST ────────────────────────────────────────────────────────────────────
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 3000);
+}
+
+// Init
+renderList(ESPACIOS);
+
+// ─── MOBILE: toggle panel ─────────────────────────────────────────────────────
+function togglePanel() {
+  const sidebar = document.getElementById('sidebar');
+  const btn     = document.getElementById('panelToggle');
+  const isOpen  = sidebar.classList.contains('open');
+  sidebar.classList.toggle('open');
+  btn.textContent = isOpen ? '☰  Ver espacios' : '✕  Cerrar';
+}
+
+// Cerrar panel al tocar el mapa en móvil
+document.getElementById('map').addEventListener('click', () => {
+  if (window.innerWidth <= 768) {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('panelToggle').textContent = '☰  Ver espacios';
+  }
+});
+
+// selectSpace en móvil cierra el panel después de seleccionar
+const _origSelect = selectSpace;
+window.selectSpace = function(id) {
+  _origSelect(id);
+  if (window.innerWidth <= 768) {
+    setTimeout(() => {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('panelToggle').textContent = '☰  Ver espacios';
+    }, 300);
+  }
+};
+
+// ─── MOBILE: buscador flotante ────────────────────────────────────────────────
+const searchInputMob   = document.getElementById('searchInputMob');
+const searchResultsMob = document.getElementById('searchResultsMob');
+const searchClearMob   = document.getElementById('searchClearMob');
+const searchIconMob    = document.getElementById('searchIconMob');
+
+function runMobSearch(q) {
+  searchClearMob.style.display = q ? 'block' : 'none';
+  searchIconMob.style.display  = q ? 'none'  : 'block';
+  if (!q) { searchResultsMob.classList.remove('show'); return; }
+
+  const matches = ESPACIOS.filter(e =>
+    e.nombre.toLowerCase().includes(q) ||
+    e.tipo.toLowerCase().includes(q)   ||
+    e.uso.toLowerCase().includes(q)    ||
+    e.id.toLowerCase().includes(q)     ||
+    e.edificio.toLowerCase().includes(q)
+  );
+
+  searchResultsMob.innerHTML = matches.length === 0
+    ? `<div class="no-results">Sin resultados</div>`
+    : matches.map(e => `
+        <div class="search-result-item" onclick="pickResultMob('${e.id}')">
+          <span class="dot" style="background:${getColor(e.tipo)}"></span>
+          <div>
+            <div class="res-name">${e.nombre}</div>
+            <div class="res-sub">${e.tipo} · Edif. ${e.edificio}</div>
+          </div>
+        </div>`).join('');
+  searchResultsMob.classList.add('show');
+}
+
+if (searchInputMob) {
+  searchInputMob.addEventListener('input', () => runMobSearch(searchInputMob.value.trim().toLowerCase()));
+}
+
+function pickResultMob(id) {
+  searchResultsMob.classList.remove('show');
+  searchInputMob.value = markers[id].data.nombre;
+  searchClearMob.style.display = 'block';
+  searchIconMob.style.display  = 'none';
+  selectSpace(id);
+}
+
+function clearSearchMob() {
+  searchInputMob.value = '';
+  searchResultsMob.classList.remove('show');
+  searchClearMob.style.display = 'none';
+  searchIconMob.style.display  = 'block';
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-fab')) searchResultsMob.classList.remove('show');
+});
+</script>
+</body>
+</html>
